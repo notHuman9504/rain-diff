@@ -3,8 +3,8 @@ use std::process::Command;
 
 use rain_core::{FileDiff, FileStatus, LineKind, RepoLaunch, Side};
 use rain_git::{
-    DiffOpts, GitError, Resolved, TargetKind, blob, changed_paths, diff, diff_patch, edit_mark, formatting_only, git_dirs, head_sha,
-    line_map, line_maps, parse_str, repository_id, resolve, side_commit, target_moved, toplevel,
+    DiffOpts, GitError, Resolved, TargetKind, blob, changed_paths, contents, diff, diff_patch, edit_mark, formatting_only, git_dirs,
+    head_sha, line_map, line_maps, parse_str, repository_id, resolve, side_commit, target_moved, toplevel,
 };
 
 struct Scratch(PathBuf);
@@ -847,4 +847,29 @@ fn blob_stream_stops_at_the_sink_limit_on_every_source() {
         rain_git::copy_blob(&s.0, rev, path, &mut &mut exact[..]).unwrap();
         assert!(exact.iter().all(|b| *b == b'x'));
     }
+}
+
+#[test]
+fn contents_reads_the_new_side_of_many_files_in_order_and_cuts_at_the_limit() {
+    let s = scratch("contents");
+    let r = s.0.as_path();
+    write(r, "src/ws.cs", b"class Staged {}\n");
+    git(r, &["add", "src/ws.cs"]);
+    write(r, "src/ws.cs", b"class Edited {}\n");
+    let read = |target: &str, limit: usize| {
+        let l = RepoLaunch {
+            dir: r.into(),
+            target: target.into(),
+            ..RepoLaunch::default()
+        };
+        let res = resolve(r, &l).unwrap();
+        contents(r, &res, &["src/ws.cs", "no/such.cs", "sp ace/礼券.json"], limit).unwrap()
+    };
+    let staged = read("staged", 1000);
+    assert_eq!(staged[0].as_deref(), Some("class Staged {}\n"));
+    assert_eq!(staged[1], None);
+    assert!(staged[2].as_deref().unwrap().contains("voucher"), "a missing file shifts nothing");
+    assert_eq!(read(".", 1000)[0].as_deref(), Some("class Edited {}\n"));
+    assert_eq!(read(".", 5)[0].as_deref(), Some("class"));
+    assert_eq!(read("staged", 5)[0].as_deref(), Some("class"));
 }

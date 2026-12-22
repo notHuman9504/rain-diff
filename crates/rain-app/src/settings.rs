@@ -115,6 +115,8 @@ pub struct Settings {
     pub list_open: bool,
     /// Bit `i` set: list section `i` is collapsed.
     pub sidebar_sections: u16,
+    #[serde(deserialize_with = "or_default")]
+    pub smart_sort: bool,
     /// The `Ctrl+P` picker's panel, as last dragged.
     #[serde(deserialize_with = "or_default")]
     pub picker_size: (f32, f32),
@@ -154,6 +156,7 @@ impl Default for Settings {
             code_size: CodeSize::M,
             list_open: true,
             sidebar_sections: 0,
+            smart_sort: false,
             picker_size: (940.0, 520.0),
             find_fuzzy: false,
             editor: None,

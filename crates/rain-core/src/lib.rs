@@ -35,7 +35,7 @@ pub use session::{
     AcceptedGroup, AskCounts, Event, EventKind, LayoutMode, Presence, PresenceState, ReaderMode, ReadingPlace, RepoFiles, ReviewRound,
     Session, SessionRepo, SessionUi, Shared, UiRequest, UiState, Verdict,
 };
-pub use tags::{FileTag, Group, Item, Reason, Shape};
+pub use tags::{FileTag, FlowStep, Group, Item, Reason, Shape};
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

@@ -161,7 +161,8 @@ struct PendingLoad {
 
 static PENDING: std::sync::Mutex<Option<PendingLoad>> = std::sync::Mutex::new(None);
 
-pub fn run_live(launch: Launch, shared: Arc<Shared>) -> bool {
+pub fn run_live(mut launch: Launch, shared: Arc<Shared>) -> bool {
+    launch.smart_sort |= Settings::load(&Settings::default_path()).smart_sort;
     let (tx, rx) = std::sync::mpsc::channel();
     let wake = Arc::new(OnceLock::<rune::Waker>::new());
     let ui = wake.clone();
@@ -641,6 +642,10 @@ fn spec() -> AppSpec<App> {
             ("tree", |s| {
                 scene_reader(s);
                 s.board.folders = true;
+            }),
+            ("smart-sort", |s| {
+                scene_reader(s);
+                s.toggle_smart_sort();
             }),
             ("more-menu", |s| {
                 scene_reader(s);

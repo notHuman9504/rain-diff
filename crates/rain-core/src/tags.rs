@@ -195,6 +195,21 @@ pub struct Item {
     /// Old key and the number of edited lines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_from: Option<(String, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<FlowStep>,
+}
+
+/// Where Smart sort put a file: `entry` and `from` are keys, `via` the name `from` calls.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowStep {
+    pub entry: String,
+    pub step: u32,
+    pub depth: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 /// The shape of a change, which picks the reader mode and list state on first open.

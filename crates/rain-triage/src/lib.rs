@@ -2,6 +2,7 @@
 //! can be told without an agent, and a place in one stable order; plus the change's facts and
 //! shape. The same input gives the same bytes.
 
+pub mod flow;
 pub mod rules;
 mod ws;
 
@@ -12,7 +13,7 @@ use rain_core::{FileDiff, FileStatus, FileTag, LineKind};
 use rain_overview::Rated;
 use serde::{Deserialize, Serialize};
 
-pub use rain_core::{Group, Item, Reason, Shape};
+pub use rain_core::{FlowStep, Group, Item, Reason, Shape};
 pub use ws::{Ws, analyse};
 
 /// Files over this many diff lines are their own group (and are not read for whitespace).
@@ -63,11 +64,22 @@ pub struct Facts {
     pub uncited: Option<usize>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sort {
+    #[default]
+    Risk,
+    /// Smart sort: as the code runs, across the three groups (see [`flow`]).
+    Flow,
+}
+
 /// What `GET /api/triage` returns.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Triage {
     pub shape: Shape,
+    #[serde(default)]
+    pub sort: Sort,
     pub groups: Vec<GroupCount>,
     /// In list order.
     pub items: Vec<Item>,
@@ -96,6 +108,8 @@ pub struct Input<'a> {
     pub rated: Option<&'a BTreeMap<String, Rated>>,
     /// Keys the overview's ignore globs cover.
     pub ignored: Option<&'a BTreeSet<String>>,
+    /// Turns Smart sort on; the new text per file, where it was read.
+    pub flow: Option<&'a [Option<String>]>,
     pub round: u32,
 }
 
@@ -269,7 +283,8 @@ fn decide(f: &FileDiff, key: &str, similarity: Option<u8>, input: &Input, is_tes
 
 /// Classifies every file of `input` and orders them: Must, Review, Skim (the overview's narrative
 /// order first, then by key), then tests beside their subjects, then moves, formatting-only,
-/// generated, lockfiles, huge, binary and ignored files (by key).
+/// generated, lockfiles, huge, binary and ignored files (by key). With [`Input::flow`] the first
+/// three are one run in the order the code runs.
 pub fn classify(input: &Input) -> Triage {
     let files = input.files;
     let keys = input.keys;
@@ -348,16 +363,42 @@ pub fn classify(input: &Input) -> Triage {
             real_line: d.real_line,
             pair: pair.map(str::to_owned),
             moved_from: d.moved_from,
+            flow: None,
         });
     }
     let index: BTreeMap<&str, usize> = (0..n).map(|i| (keys[i].as_str(), i)).collect();
     let line_count = |key: &str| index.get(key).map_or(0, |&i| u64::from(files[i].additions + files[i].deletions));
+    let mut run_order: BTreeMap<usize, usize> = BTreeMap::new();
+    if let Some(texts) = input.flow {
+        let changes: Vec<usize> = by_key.iter().copied().filter(|&i| items[i].group.is_change()).collect();
+        for (at, placed) in flow::order(files, texts, &changes).into_iter().enumerate() {
+            run_order.insert(placed.file, at);
+            items[placed.file].flow = placed.step.map(|s| FlowStep {
+                entry: keys[s.entry].clone(),
+                step: s.step,
+                depth: s.depth,
+                from: s.from.map(|f| keys[f].clone()),
+                via: s.via,
+            });
+        }
+    }
+    let rank = |group: Group| {
+        if input.flow.is_some() && group.is_change() {
+            Group::Must
+        } else {
+            group
+        }
+    };
     let cited = |key: &str| input.rated.and_then(|r| r.get(key)).map_or(usize::MAX, |r| r.order);
     let mut order = by_key;
     order.sort_by_key(|&i| {
         let item = &items[i];
-        let position = if item.group.is_change() { cited(&item.key) } else { 0 };
-        (item.group, position)
+        let position = match run_order.get(&i) {
+            Some(&at) => at,
+            None if item.group.is_change() => cited(&item.key),
+            None => 0,
+        };
+        (rank(item.group), position)
     });
     let place: BTreeMap<&str, usize> = order.iter().enumerate().map(|(p, &i)| (keys[i].as_str(), p)).collect();
     order.sort_by_key(|&i| {
@@ -368,13 +409,17 @@ pub fn classify(input: &Input) -> Triage {
             Some(item.key.as_str())
         };
         let position = key.and_then(|k| place.get(k)).copied().unwrap_or(usize::MAX);
-        (item.group, position)
+        (rank(item.group), position)
     });
     let mut slots: Vec<Option<Item>> = items.into_iter().map(Some).collect();
     let items: Vec<Item> = order.into_iter().filter_map(|i| slots[i].take()).collect();
 
-    let groups: Vec<GroupCount> = items
-        .chunk_by(|a, b| a.group == b.group)
+    let mut by_group: BTreeMap<Group, Vec<&Item>> = BTreeMap::new();
+    for i in &items {
+        by_group.entry(i.group).or_default().push(i);
+    }
+    let groups: Vec<GroupCount> = by_group
+        .into_values()
         .map(|group| GroupCount {
             group: group[0].group,
             count: group.len(),
@@ -439,6 +484,7 @@ pub fn classify(input: &Input) -> Triage {
 
     Triage {
         shape,
+        sort: if input.flow.is_some() { Sort::Flow } else { Sort::Risk },
         groups,
         items,
         facts,

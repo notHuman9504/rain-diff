@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rain_core::overview::OverviewCoverage;
-use rain_core::{DiffSet, FileDiff, FileTag, Launch, RepoInfo, RepoLaunch, Shared, diff_content_hash};
+use rain_core::{DiffSet, FileDiff, FileStatus, FileTag, Launch, RepoInfo, RepoLaunch, Shared, diff_content_hash};
 use rain_git::{DiffOpts, Resolved};
 use rain_overview::Loaded;
 use rain_triage::Triage;
@@ -365,6 +365,7 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
         .filter(|(_, f)| formatting_sets.get(f.repo as usize).is_some_and(|v| v.contains(f.path.as_str())))
         .map(|(k, _)| k.clone())
         .collect();
+    let texts = launch.smart_sort.then(|| whole_texts(&files, &repos, &resolved));
     let rated = overview.as_ref().map(|l| rain_overview::rated(&l.document));
     let (moves, triage, hashes, hunk_hashes) = std::thread::scope(|scope| {
         let hash = || files.iter().map(diff_content_hash).collect::<Vec<_>>();
@@ -403,6 +404,7 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
             moved_only: Some(&moved_keys),
             rated: rated.as_ref(),
             ignored: Some(&ignored),
+            flow: texts.as_deref(),
             round: 1,
         });
         let hashes = worker.and_then(|h| h.join().ok()).unwrap_or_else(hash);
@@ -512,6 +514,35 @@ pub fn load(launch: &Launch, shared: &Shared, progress: &dyn Fn(String)) -> Resu
             total_ms: ms(t0),
         },
     })
+}
+
+/// The new text of each file Smart sort reads; past `MAX_FILES` it judges by the diff alone.
+fn whole_texts(files: &[FileDiff], repos: &[RepoInfo], resolved: &[Option<Resolved>]) -> Vec<Option<String>> {
+    const MAX_FILES: usize = 400;
+    let mut out = vec![None; files.len()];
+    let wanted: Vec<usize> = (0..files.len())
+        .filter(|&i| {
+            let f = &files[i];
+            let read = !f.binary && !f.generated && f.status != FileStatus::Deleted && f.lines.len() <= LARGE_FILE_LINES;
+            read && rain_triage::flow::reads(&f.path)
+        })
+        .collect();
+    if wanted.len() > MAX_FILES {
+        return out;
+    }
+    for (r, (repo, resolved)) in repos.iter().zip(resolved).enumerate() {
+        let mine: Vec<usize> = wanted.iter().copied().filter(|&i| files[i].repo as usize == r).collect();
+        let Some(resolved) = resolved.as_ref().filter(|_| !mine.is_empty()) else {
+            continue;
+        };
+        let paths: Vec<&str> = mine.iter().map(|&i| files[i].path.as_str()).collect();
+        if let Ok(texts) = rain_git::contents(&repo.dir, resolved, &paths, rain_triage::flow::MAX_BYTES) {
+            for (i, text) in mine.into_iter().zip(texts) {
+                out[i] = text;
+            }
+        }
+    }
+    out
 }
 
 /// Runs [`load`] and warms the highlighter on a thread, sending results to `tx` and calling

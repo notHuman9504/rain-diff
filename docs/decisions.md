@@ -113,7 +113,7 @@ File sync and replacement leave power-loss behavior of the parent directory to t
 - `rain-comments::an_older_snapshot_never_lands_after_a_newer_one`
 - `rain-comments::autosave_writes_after_the_debounce_and_on_drop`
 - `crates/rain-comments/src/store.rs:283` has `f.sync_all()`
-- `crates/rain-app/src/settings.rs:345` has `write_atomic`
+- `crates/rain-app/src/settings.rs:348` has `write_atomic`
 
 ## 6. A file Rain cannot read is kept, never saved over
 

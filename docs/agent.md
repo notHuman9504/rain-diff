@@ -168,12 +168,15 @@ change in memory and can arrive before a disk write succeeds.
 & $r triage --session review-ACME-1                 # text: shape, groups, facts, then every file in reading order
 & $r triage --session review-ACME-1 --format json   # GET /api/triage
 ```
-`GET /api/triage` → `{"shape":"dense","groups":[{"group":"formatting-only","count":5,"lines":120,
+`GET /api/triage` → `{"shape":"dense","sort":"risk","groups":[{"group":"formatting-only","count":5,"lines":120,
 "trusted":true,"reason":"-w empty"}],"items":[{"key","group","reason":{"group","trusted","text"},"risk"?,
-"why"?,"realLine"?,"pair"?,"movedFrom"?}],"facts":{"files","lines","real","tests","testsAdded",
+"why"?,"realLine"?,"pair"?,"movedFrom"?,"flow"?}],"facts":{"files","lines","real","tests","testsAdded",
 "testsRemoved","testsOff":[{"key","line","marker"}],"migrations","renames","binaries","uncited"?}}`.
 Groups: `must`, `review`, `skim`, `tests`, `moves`, `formatting-only`, `generated`, `lockfile`,
-`huge`, `binary`, `ignored`. `items` is the one order the reviewer walks. Read this instead of the
+`huge`, `binary`, `ignored`. `items` is the one order the reviewer walks. With
+Smart sort on, `sort` is `flow`: the real changes run in code-flow order across `must`, `review` and
+`skim`, and `flow` is `{"entry","step","depth","from"?,"via"?}` (the file the flow starts at, the
+place in it, and which file calls this one by which name). Read this instead of the
 whole diff: write findings on the real changes, explain the groups in the Brief. Before the window
 has published a triage the route answers `{"diffLoaded":false,"groups":[],"items":[]}` and the text
 form says the diff is not loaded yet.

@@ -258,6 +258,7 @@ fn more_items(s: &App, menu: Menu) -> Menu {
         .item(command_item("File list", &icons::SIDEBAR, Command::ToggleList))
         .item(command_item("Zoom", &icons::ZOOM, Command::Zoom))
         .item(command_item("One file at a time", &icons::FILE, Command::ToggleReaderMode))
+        .item(command_item("Smart sort (code flow)", &icons::FLOW, Command::ToggleSmartSort).checked(s.settings.smart_sort))
         .item(command_item("Expand all context", &icons::EXPAND, Command::ExpandAllContext))
         .item(command_item("Collapse all context", &icons::FOLD_ALL, Command::CollapseAllContext))
         .item(command_item("Collapse all files", &icons::FOLD_ALL, Command::CollapseAllFiles))

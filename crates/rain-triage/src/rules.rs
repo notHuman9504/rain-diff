@@ -124,6 +124,12 @@ const MONEY_WORDS: [&str; 17] = [
 /// The first money/auth word in the path, split at case, digit and punctuation boundaries
 /// (`Voucher0Controller.cs` has `Voucher`, `JWTTokenService.cs` has `Token`; `Tooltip.ts` has none).
 pub fn money_word(path: &str) -> Option<String> {
+    words(path)
+        .into_iter()
+        .find(|w| MONEY_WORDS.contains(&w.to_ascii_lowercase().as_str()))
+}
+
+pub(crate) fn words(path: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut cur = String::new();
     let mut prev: Option<char> = None;
@@ -146,7 +152,7 @@ pub fn money_word(path: &str) -> Option<String> {
     if !cur.is_empty() {
         words.push(cur);
     }
-    words.into_iter().find(|w| MONEY_WORDS.contains(&w.to_ascii_lowercase().as_str()))
+    words
 }
 
 /// Attributes that turn a test off; they count only at the start of a line.

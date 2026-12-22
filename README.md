@@ -92,6 +92,7 @@ the adapter and backend.
 | `theme` | `system` (default; follows the OS), `light`, `dark`, `everforest`, `gruvbox-hard`, `gruvbox-medium`. An unknown value falls back to `system`. Pick one live under `⋯` › Appearance › Theme or with `Theme:` in the palette; Toggle theme flips between light and dark |
 | `layout` | `split` (default; falls back to unified when a side is too narrow, and says so), `auto` (the same, silently), `unified` |
 | `density` | `compact` (default), `comfortable` |
+| `smartSort` | `false` (default; changes by risk), `true` (Smart sort: changes in the order the code runs) |
 | `codeSize` | `S`, `M` (default), `L` |
 | `editor` | open-in-editor command with `{path}` and `{line}` |
 | `ask` | the local command that answers questions when no agent is attached (prompt on stdin, answer on stdout); `redact` globs are never sent |
@@ -103,6 +104,13 @@ Use the file list on the left to filter the review. In the reader, switch betwee
 (Cmd+click on macOS) to jump straight to it. For a citation below a section or Tour step, hover to
 preview and click to jump. In Map, select a node to see links to its files. Rain leaves references it
 cannot match to the diff as plain text.
+
+Smart sort (the flow button on Real changes, or `⋯`) lists the changes in the order the code runs: the entry
+point, such as a route, controller or screen, then each file it calls in call order, then the types they share.
+Each flow has a heading, and a file sits indented under its caller; hover to see which call leads to it. Files
+that no other changed file calls come last. Rain finds the calls by name, without an agent, in JavaScript and
+TypeScript, Kotlin, Java, Scala, Swift, C#, Go, Python, Rust, PHP, Ruby, Dart and C-family code. It does not see
+a call that passes through an unchanged file.
 
 In Changes, select code and press `c` to comment or `?` to ask a question. The editor opens below the
 selection, on the selected side in split view. Press Ctrl+Enter to send or Esc to keep a draft.
@@ -141,7 +149,7 @@ These are the default Vim shortcuts. See [Keys](docs/keys.md) for other profiles
 | `crates/rain-tree` | file tree, viewed checkboxes, tag filter, file icons (Material Icon Theme, MIT) |
 | `crates/rain-diagram` | the Map: architecture / data-flow / data-model diagrams |
 | `crates/rain-lab` | animated diagrams for tours, flowcharts, field lineage and performance comparisons |
-| `crates/rain-triage` | deterministic triage: groups with reasons, reading order, facts |
+| `crates/rain-triage` | deterministic triage: groups with reasons, reading order (by risk or by code flow), facts |
 | `crates/rain-overview` | overview validation, coverage, tags, chapters, Brief check and tour steps |
 | `crates/rain-ask` | runs the local command that answers questions |
 | `crates/rain-server` | difit-compatible HTTP routes plus the agent routes |

@@ -59,6 +59,7 @@ pub enum Command {
     CopyLocation,
     CopyAll,
     Reload,
+    ToggleSmartSort,
     ToggleTheme,
     ToggleDensity,
     DiagramPlayground,
@@ -66,7 +67,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 59] = [
+    pub const ALL: [Command; 60] = [
         Command::CursorDown,
         Command::CursorUp,
         Command::NextHunk,
@@ -122,6 +123,7 @@ impl Command {
         Command::CopyLocation,
         Command::CopyAll,
         Command::Reload,
+        Command::ToggleSmartSort,
         Command::ToggleTheme,
         Command::ToggleDensity,
         Command::DiagramPlayground,
@@ -129,13 +131,14 @@ impl Command {
     ];
 
     /// No key in any profile until the user binds one.
-    pub const PALETTE_ONLY: [Command; 10] = [
+    pub const PALETTE_ONLY: [Command; 11] = [
         Command::OtherSideOfMove,
         Command::MarkAllViewed,
         Command::CollapseViewedFiles,
         Command::LayoutAuto,
         Command::ToggleFindFuzzy,
         Command::CopyAll,
+        Command::ToggleSmartSort,
         Command::ToggleTheme,
         Command::GoOverview,
         Command::GoChanges,
@@ -199,6 +202,7 @@ impl Command {
             Command::CopyLocation => "Copy location (path:line)",
             Command::CopyAll => "Copy all comments",
             Command::Reload => "Reload diff",
+            Command::ToggleSmartSort => "Smart sort: by code flow / by risk",
             Command::ToggleTheme => "Toggle theme",
             Command::ToggleDensity => "Toggle density",
             Command::DiagramPlayground => "Diagram playground",
@@ -274,6 +278,7 @@ impl Command {
             Command::CopyLocation => "copy-location",
             Command::CopyAll => "copy-all-comments",
             Command::Reload => "reload",
+            Command::ToggleSmartSort => "toggle-smart-sort",
             Command::ToggleTheme => "toggle-theme",
             Command::ToggleDensity => "toggle-density",
             Command::DiagramPlayground => "diagram-playground",

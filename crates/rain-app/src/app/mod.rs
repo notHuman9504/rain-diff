@@ -308,7 +308,10 @@ impl App {
             keymap_gen: 0,
             design: crate::design::Design::default(),
             key_wait: crate::keys::KeyWait::default(),
-            launch,
+            launch: Launch {
+                smart_sort: launch.smart_sort || settings.smart_sort,
+                ..launch
+            },
             shared,
             session_path,
             settings_path,
@@ -1039,6 +1042,7 @@ impl App {
             Command::Reload => self.reload_now(tx),
             Command::ToggleTheme => self.toggle_theme(),
             Command::ToggleDensity => self.toggle_density(),
+            Command::ToggleSmartSort => self.toggle_smart_sort(),
             Command::DiagramPlayground => self.toggle_playground(),
             Command::Escape => return self.escape(tx),
         }

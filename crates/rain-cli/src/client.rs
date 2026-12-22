@@ -1129,6 +1129,15 @@ pub fn triage_text(v: &Value) -> String {
         if let Some(why) = i["why"].as_str() {
             line.push_str(&format!(" · why: {why}"));
         }
+        if let Some(step) = i["flow"]["step"].as_u64() {
+            line.push_str(&format!(" · step {step} of {}", str_of(&i["flow"]["entry"])));
+            if let Some(from) = i["flow"]["from"].as_str() {
+                line.push_str(&format!(", from {from}"));
+            }
+            if let Some(via) = i["flow"]["via"].as_str() {
+                line.push_str(&format!(" via {via}"));
+            }
+        }
         out.push(line);
     }
     out.join("\n")
@@ -1700,6 +1709,18 @@ mod tests {
         assert_eq!(media("{\"title\":\"t\"}".into()), Ok("application/json"));
         assert_eq!(media("not json".into()), Err("Invalid brief JSON".into()));
         assert_eq!(media("missing.md".into()), Err("Cannot read missing.md".into()));
+    }
+
+    #[test]
+    fn triage_text_says_where_smart_sort_put_a_file() {
+        let v = json!({ "shape": "dense", "sort": "flow", "groups": [], "facts": {}, "items": [
+            { "key": "a.ts", "group": "must", "reason": { "text": "" }, "flow": { "entry": "a.ts", "step": 1, "depth": 0 } },
+            { "key": "b.ts", "group": "review", "reason": { "text": "" },
+              "flow": { "entry": "a.ts", "step": 2, "depth": 1, "from": "a.ts", "via": "place" } },
+        ] });
+        let text = triage_text(&v);
+        assert!(text.contains("a.ts · step 1 of a.ts\n"), "{text}");
+        assert!(text.ends_with("b.ts · step 2 of a.ts, from a.ts via place"), "{text}");
     }
 
     #[test]

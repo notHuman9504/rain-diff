@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use rain_comments::ops;
 use rain_core::command::Command;
 use rain_core::{AcceptedGroup, ReaderMode};
-use rain_triage::{Group, Item, Triage};
+use rain_triage::{Group, Item, Sort, Triage};
 use rune::Tx;
 
 use super::{App, Subset};
@@ -107,6 +107,8 @@ pub enum Row {
     Header(u8),
     /// A change group's sub-heading inside Changes.
     Sub(Group),
+    /// Over a flow under Smart sort: its entry (none over the files no flow reaches), its files.
+    Flow(Option<usize>, usize),
     /// A file, by full-list index.
     File(usize),
     /// An accepted group in Done, by index into the session's `accepted`.
@@ -147,6 +149,7 @@ pub enum Pick {
 pub struct BoardState {
     /// Triage's items in list order.
     pub items: Vec<Item>,
+    pub sort: Sort,
     /// Per full-list file, its item.
     item_of: Vec<Option<usize>>,
     /// Changes drawn as the folder tree instead of by group.
@@ -169,6 +172,7 @@ impl App {
     /// Takes the loader's triage; its items are in the same order as the files.
     pub(crate) fn install_triage(&mut self, t: Triage) {
         self.board.items = t.items;
+        self.board.sort = t.sort;
         let mut item_of = vec![None; self.keys.len()];
         for (i, it) in self.board.items.iter().enumerate() {
             if let Some(g) = self.index_of(&it.key) {
@@ -234,6 +238,37 @@ impl App {
         } else {
             "Changes by group".into()
         };
+    }
+
+    pub fn toggle_smart_sort(&mut self) {
+        let on = !self.settings.smart_sort;
+        self.settings.smart_sort = on;
+        self.launch.smart_sort = on;
+        self.board.folders &= !on;
+        self.reload();
+        self.status = if on { "Smart sort: by code flow" } else { "Sorted by risk" }.into();
+        self.save_settings();
+    }
+
+    pub fn by_flow(&self) -> bool {
+        self.board.sort == Sort::Flow
+    }
+
+    pub fn flow_entry(&self, g: usize) -> Option<usize> {
+        self.index_of(&self.item(g)?.flow.as_ref()?.entry)
+    }
+
+    /// `Step 3 · called by orders.controller.ts · create`.
+    pub fn flow_text(&self, g: usize) -> Option<String> {
+        let step = self.item(g)?.flow.as_ref()?;
+        let name = |key: &str| rain_triage::rules::file_name(key).to_owned();
+        let mut out = format!("Step {}", step.step);
+        match (&step.from, &step.via) {
+            (Some(from), Some(via)) => out.push_str(&format!(" · called by {} · {via}", name(from))),
+            (Some(from), None) => out.push_str(&format!(" · used by {}", name(from))),
+            (None, _) => out.push_str(" · the flow starts here"),
+        }
+        Some(out)
     }
 
     /// Files of accepted groups that are not undone.
@@ -305,7 +340,10 @@ impl App {
             *n = files.len();
         }
         let rank = |g: Group| CHANGE_GROUPS.iter().position(|&x| x == g).unwrap_or(1);
-        by_section[CHANGES as usize].sort_by_key(|&g| rank(self.group_of(g)));
+        let by_flow = self.by_flow();
+        if !by_flow {
+            by_section[CHANGES as usize].sort_by_key(|&g| rank(self.group_of(g)));
+        }
         for &g in &by_section[CHANGES as usize] {
             l.changes[rank(self.group_of(g))] += 1;
         }
@@ -344,6 +382,13 @@ impl App {
                     if self.section_folded(sec) || tree_instead {
                         continue;
                     }
+                    if sec == CHANGES && by_flow {
+                        for flow in by_section[CHANGES as usize].chunk_by(|&a, &b| self.flow_entry(a) == self.flow_entry(b)) {
+                            l.rows.push(Row::Flow(self.flow_entry(flow[0]), flow.len()));
+                            l.rows.extend(flow.iter().copied().map(Row::File));
+                        }
+                        continue;
+                    }
                     let mut last = None;
                     for &g in &by_section[sec as usize] {
                         let group = self.group_of(g);
@@ -371,7 +416,11 @@ impl App {
             .map(|g| (section_of(self.group_of(g)), g))
             .collect();
         let rank = |s: u8| SECTION_ORDER.iter().position(|x| *x == s).unwrap_or(usize::MAX);
-        let sub = |g: usize| CHANGE_GROUPS.iter().position(|&x| x == self.group_of(g)).unwrap_or(0);
+        let by_flow = self.by_flow();
+        let sub = |g: usize| match by_flow {
+            true => 0,
+            false => CHANGE_GROUPS.iter().position(|&x| x == self.group_of(g)).unwrap_or(0),
+        };
         out.sort_by_key(|&(s, g)| (rank(s), sub(g), g));
         out.into_iter().map(|(_, g)| g).collect()
     }

@@ -200,6 +200,7 @@ fn build_launch_in(o: &OpenArgs, data_dir: &Path) -> Launch {
         session,
         repos,
         ignore_whitespace: o.ignores_whitespace(),
+        smart_sort: false,
         port: o.port,
         comments: o.comments.iter().filter_map(|c| c.strip_prefix('@')).map(PathBuf::from).collect(),
         overview: o.overview.as_deref().map(absolute),

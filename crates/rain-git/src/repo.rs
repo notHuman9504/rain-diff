@@ -598,7 +598,7 @@ fn mark_generated(repo: &Path, r: &Resolved, files: &mut [FileDiff]) {
         return;
     }
     let paths: Vec<&str> = need_blob.iter().map(|&i| files[i].path.as_str()).collect();
-    let heads = heads(repo, r.rev(Side::New), &paths).unwrap_or_default();
+    let heads = heads(repo, r.rev(Side::New), &paths, HEADER_BYTES).unwrap_or_default();
     for (i, head) in need_blob.into_iter().zip(heads) {
         if let Some(head) = head {
             files[i].generated = generated::generated(&files[i].path, &head);
@@ -667,8 +667,16 @@ fn linguist_generated(repo: &Path, r: &Resolved, paths: &[&str]) -> Result<HashS
         .collect())
 }
 
-/// The first [`HEADER_BYTES`] of each path at `rev`, `None` where it does not exist.
-fn heads(repo: &Path, rev: &str, paths: &[&str]) -> Result<Vec<Option<Vec<u8>>>, GitError> {
+/// The new text of each path, cut at `limit` bytes; `None` where it does not exist.
+pub fn contents(repo: &Path, r: &Resolved, paths: &[&str], limit: usize) -> Result<Vec<Option<String>>, GitError> {
+    let read = heads(repo, r.rev(Side::New), paths, limit)?;
+    Ok(read
+        .into_iter()
+        .map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned()))
+        .collect())
+}
+
+fn heads(repo: &Path, rev: &str, paths: &[&str], limit: usize) -> Result<Vec<Option<Vec<u8>>>, GitError> {
     if matches!(TargetKind::of(rev), TargetKind::WorkingTree | TargetKind::Unstaged) {
         return Ok(paths
             .iter()
@@ -676,11 +684,11 @@ fn heads(repo: &Path, rev: &str, paths: &[&str]) -> Result<Vec<Option<Vec<u8>>>,
                 let path = worktree_path(repo, p).ok()?;
                 let Some(file) = open_worktree(&path).ok()? else {
                     let mut target = link_target(&path).ok()?;
-                    target.truncate(HEADER_BYTES);
+                    target.truncate(limit);
                     return Some(target);
                 };
                 let mut head = Vec::with_capacity(HEADER_BYTES);
-                file.take(HEADER_BYTES as u64).read_to_end(&mut head).ok()?;
+                file.take(limit as u64).read_to_end(&mut head).ok()?;
                 Some(head)
             })
             .collect());
@@ -708,12 +716,9 @@ fn heads(repo: &Path, rev: &str, paths: &[&str]) -> Result<Vec<Option<Vec<u8>>>,
             out.push(None);
             continue;
         };
-        let mut head = Vec::with_capacity(HEADER_BYTES.min(size as usize));
-        (&mut rd).take(size.min(HEADER_BYTES as u64)).read_to_end(&mut head)?;
-        std::io::copy(
-            &mut (&mut rd).take(size.saturating_sub(HEADER_BYTES as u64) + 1),
-            &mut std::io::sink(),
-        )?;
+        let mut head = Vec::with_capacity(limit.min(size as usize));
+        (&mut rd).take(size.min(limit as u64)).read_to_end(&mut head)?;
+        std::io::copy(&mut (&mut rd).take(size.saturating_sub(limit as u64) + 1), &mut std::io::sink())?;
         out.push(Some(head));
     }
     drop(rd);

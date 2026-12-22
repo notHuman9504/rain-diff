@@ -162,6 +162,7 @@ fn row_key(s: &App, i: usize) -> String {
     match s.listing().rows.get(i) {
         Some(Row::Header(sec)) => format!("list-section-{sec}"),
         Some(Row::Sub(g)) => format!("list-sub-{}", slug(*g)),
+        Some(Row::Flow(entry, _)) => format!("list-flow-{}", entry.map_or("", |g| s.keys[g].as_str())),
         Some(Row::File(g)) => format!("file-{}", s.keys[*g]),
         Some(Row::Accepted(i)) => format!("done-{i}"),
         Some(Row::AcceptedFile(g)) => format!("done-file-{}", s.keys[*g]),
@@ -176,6 +177,7 @@ fn build_row(s: &App, i: usize, look: &RowLook) -> El {
     match listing.rows.get(i).cloned() {
         Some(Row::Header(sec)) => header(s, sec, &listing, k),
         Some(Row::Sub(g)) => sub_header(s, g, &listing, key, k),
+        Some(Row::Flow(entry, files)) => flow_header(s, entry, files, key, k),
         Some(Row::File(g)) => {
             let f = &s.diff.files()[g];
             let version = (
@@ -184,7 +186,7 @@ fn build_row(s: &App, i: usize, look: &RowLook) -> El {
                 (f.additions, f.deletions),
                 s.is_viewed(g),
                 s.tree.file(&s.keys[g]).map_or(0, |e| e.comments),
-                s.item(g).map(|i| i.reason.text.as_str()),
+                s.item(g).map(|i| (i.reason.text.as_str(), &i.flow)),
                 s.reader_tab() == crate::app::ReaderTab::Changes && s.current() == Some(g),
                 look.width.map(f32::to_bits),
                 row_height(s).to_bits(),
@@ -243,6 +245,55 @@ fn sub_header(s: &App, g: Group, l: &Listing, key: String, k: &Kit) -> El {
     row().key(key).w_full().px(6.0).pt(4.0).child(k.interactive(r))
 }
 
+fn flow_header(s: &App, entry: Option<usize>, files: usize, key: String, k: &Kit) -> El {
+    let name = entry
+        .map_or("Not connected", |g| rain_triage::rules::file_name(&s.keys[g]))
+        .to_owned();
+    let count = if files == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{files} files")
+    };
+    let (said, help) = match entry {
+        Some(g) => (format!("Flow from {name}, {count}"), format!("Starts at {}", s.keys[g])),
+        None => (
+            format!("{name}, {count}"),
+            "No other changed file calls these, and they call none".to_owned(),
+        ),
+    };
+    row()
+        .key(key)
+        .label(said)
+        .help(help)
+        .w_full()
+        .h(30.0)
+        .pt(4.0)
+        .pl(16.0)
+        .pr(18.0)
+        .gap(6.0)
+        .items_center()
+        .child(icons::draw(
+            if entry.is_some() { &icons::FLOW } else { &icons::FILE },
+            14.0,
+            k.c.text_faint,
+        ))
+        .child(
+            text(name)
+                .font(TYPE.small)
+                .color(k.c.text_muted)
+                .truncate_middle()
+                .shrink()
+                .min_w(0.0)
+                .a11y_hidden(),
+        )
+        .child(
+            text(count)
+                .font(TYPE.small.features("'tnum' 1"))
+                .color(k.c.text_faint)
+                .a11y_hidden(),
+        )
+}
+
 /// A section's head: `▾ Name count` (a press folds it), and its action: a group's Accept, or
 /// Real changes' grouped/folders switch.
 fn header(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
@@ -289,6 +340,19 @@ fn header(s: &App, sec: u8, l: &Listing, k: &Kit) -> El {
                 .build(k)
                 .label("Mark all files viewed")
                 .on_activate(|s: &mut App| s.mark_all_viewed()),
+        );
+        h = h.child(
+            Ghost::new("smart-sort")
+                .icon(&icons::FLOW)
+                .help(if s.settings.smart_sort {
+                    "Smart sort: by code flow · press for by risk"
+                } else {
+                    "Smart sort · press to order by code flow"
+                })
+                .height(22.0)
+                .on(s.settings.smart_sort)
+                .build(k)
+                .on_activate(|s: &mut App| s.toggle_smart_sort()),
         );
         h = h.child(
             Ghost::new("changes-mode")
@@ -340,6 +404,9 @@ fn folder_room(width: Option<f32>, name: &str, plus: &str, minus: &str, threads:
     width.map(|w| (w - used).floor())
 }
 
+const INDENT: f32 = 10.0;
+const MAX_INDENT: u32 = 4;
+
 /// Group tag · icon · name · dim folder · `+n −m` · thread count · ✓ once viewed.
 fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
     #[cfg(test)]
@@ -356,6 +423,10 @@ fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
     if let Some(i) = item {
         said.push(i.reason.text.clone());
     }
+    let flow = s.flow_text(g);
+    said.extend(flow.clone());
+    let depth = item.and_then(|i| i.flow.as_ref()).map_or(0, |f| f.depth.min(MAX_INDENT));
+    let indent = depth as f32 * INDENT;
     if viewed {
         said.push("viewed".into());
     }
@@ -365,7 +436,7 @@ fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
     let current = s.reader_tab() == crate::app::ReaderTab::Changes && s.current() == Some(g);
     let dir = dir.replacen('/', " · ", 1);
     let (plus, minus) = (format!("+{}", f.additions), format!("−{}", f.deletions));
-    let room = folder_room(look.width, name, &plus, &minus, threads);
+    let room = folder_room(look.width.map(|w| w - indent), name, &plus, &minus, threads);
     let h = row_height(s);
     let name_color = if viewed || group == Group::Skim {
         k.c.text_muted
@@ -377,10 +448,13 @@ fn file_row(s: &App, g: usize, key: String, look: &RowLook) -> El {
         .role("button")
         .hover_group()
         .label(said.join(", "))
-        .help(path.clone())
+        .help(match flow {
+            Some(flow) => format!("{path}\n{flow}"),
+            None => path.clone(),
+        })
         .w_full()
         .h(h)
-        .pl(10.0)
+        .pl(10.0 + indent)
         .pr(8.0)
         .gap(6.0)
         .items_center()

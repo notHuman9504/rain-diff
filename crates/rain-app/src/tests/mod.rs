@@ -32,6 +32,7 @@ mod rounds;
 mod ruler;
 mod selection;
 mod shell;
+mod smart_sort;
 mod space;
 mod theme;
 mod tour;

@@ -29,6 +29,7 @@ pub struct Launch {
     pub session: String,
     pub repos: Vec<RepoLaunch>,
     pub ignore_whitespace: bool,
+    pub smart_sort: bool,
     pub port: Option<u16>,
     /// Comment-import JSON files to load at start.
     pub comments: Vec<PathBuf>,
